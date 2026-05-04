@@ -1,7 +1,9 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy import (
+    text,
+    func,
     UUID,
     Index,
     Float,
@@ -18,7 +20,7 @@ from app.database.base import Base
 class Profile(Base):
     __tablename__ = "profiles"
 
-    id: Mapped[uuid.UUID] = mapped_column(UUID)
+    id: Mapped[uuid.UUID] = mapped_column(UUID, server_default=text("uuid_generate_v7()"))
     name: Mapped[str] = mapped_column(VARCHAR, unique=True)
     gender: Mapped[str] = mapped_column(VARCHAR)
     gender_probability: Mapped[float] = mapped_column(Float)
@@ -28,7 +30,7 @@ class Profile(Base):
     country_name: Mapped[str] = mapped_column(VARCHAR)
     country_probability: Mapped[float] = mapped_column(Float)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=datetime.now(timezone.utc)
+        DateTime(timezone=True), server_default=func.now()
     )
 
     __table_args__ = (

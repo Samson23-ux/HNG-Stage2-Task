@@ -1,6 +1,3 @@
-import aiofiles
-from fastapi import UploadFile
-
 async def is_number(val: str) -> bool:
     """checks if strings are integers or float"""
     try:

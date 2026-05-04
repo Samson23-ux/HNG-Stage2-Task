@@ -51,3 +51,16 @@ class ProfileExistV1(ProfileResponseV1):
 
 class StatResponseV1(BaseResponse):
     data: ProfileStatV1
+
+
+class UploadReasonV1(BaseModel):
+    duplicate_name: int
+    invalid_age: int
+    missing_fields: int
+ 
+
+class UploadResponseV1(BaseResponse):
+    total_rows: int
+    inserted: int
+    skipped: int
+    reasons: UploadReasonV1
