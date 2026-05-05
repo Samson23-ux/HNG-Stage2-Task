@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy import (
     UUID,
+    Index,
     Boolean,
     VARCHAR,
     DateTime,
@@ -30,4 +31,5 @@ class User(Base):
 
     __table_args__ = (
         PrimaryKeyConstraint("id", name="users_id_pk"),
+        Index("id_users_email", email)
     )

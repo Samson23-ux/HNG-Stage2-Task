@@ -208,28 +208,6 @@ async def export_csv(
     )
 
 
-@profile_router_v1.post(
-    "/profiles/upload",
-    status_code=201,
-    response_model=UploadResponseV1,
-    description="Upload csv file containing profile data"
-)
-async def upload_csv(
-    request: Request,
-    csv_file: Annotated[UploadFile, File(..., description="Upload csv file")],
-    x_api_version: Annotated[str, Header()],
-    _: Annotated[User, Depends(required_roles(["analyst", "admin"]))],
-    session: Annotated[AsyncSession, Depends(get_session)],
-):
-    if not x_api_version:
-        raise VersionError()
-
-    data, reason = await profile_service_v1.upload_profiles(csv_file, session)
-
-    upload_reason: UploadReasonV1 = UploadReasonV1(**reason)
-    return UploadResponseV1(**data, reasons=upload_reason)
-
-
 @profile_router_v1.get(
     "/profiles/stats",
     status_code=200,
@@ -297,6 +275,28 @@ async def create_profile(
         if exists
         else ProfileResponseV1(data=user_profile)
     )
+
+
+@profile_router_v1.post(
+    "/profiles/upload",
+    status_code=201,
+    response_model=UploadResponseV1,
+    description="Upload csv file containing profile data"
+)
+async def upload_csv(
+    request: Request,
+    csv_file: Annotated[UploadFile, File(..., description="Upload csv file")],
+    x_api_version: Annotated[str, Header()],
+    _: Annotated[User, Depends(required_roles(["analyst", "admin"]))],
+    session: Annotated[AsyncSession, Depends(get_session)],
+):
+    if not x_api_version:
+        raise VersionError()
+
+    data, reason = await profile_service_v1.upload_profiles(csv_file, session)
+
+    upload_reason: UploadReasonV1 = UploadReasonV1(**reason)
+    return UploadResponseV1(**data, reasons=upload_reason)
 
 
 @profile_router_v1.delete(
