@@ -288,12 +288,13 @@ async def upload_csv(
     csv_file: Annotated[UploadFile, File(..., description="Upload csv file")],
     x_api_version: Annotated[str, Header()],
     _: Annotated[User, Depends(required_roles(["analyst", "admin"]))],
-    session: Annotated[AsyncSession, Depends(get_session)],
 ):
     if not x_api_version:
         raise VersionError()
 
-    data, reason = await profile_service_v1.upload_profiles(csv_file, session)
+    env: str | None = request.headers.get("env")
+
+    data, reason = await profile_service_v1.upload_profiles(csv_file, env)
 
     upload_reason: UploadReasonV1 = UploadReasonV1(**reason)
     return UploadResponseV1(**data, reasons=upload_reason)

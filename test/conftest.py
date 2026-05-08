@@ -6,6 +6,7 @@ import itsdangerous
 import pytest_asyncio
 from uuid6 import uuid7
 from pathlib import Path
+from sqlalchemy import text
 from sqlalchemy.pool import NullPool
 from datetime import datetime, timezone
 from unittest.mock import patch, AsyncMock, Mock
@@ -26,21 +27,44 @@ from app.core.config import settings
 from app.api.models.users import User
 from app.dependencies import get_session
 from app.api.models.profiles import Profile  # noqa: F401
-from app.api.models.auth import RefreshToken # noqa: F401
+from app.api.models.auth import RefreshToken  # noqa: F401
 from app.api.services.user_service import user_service_v1
 from app.api.services.profile_service import profile_service_v1
-
 
 BASE_PATH: str = "app.api.services.auth_service"
 
 
 @pytest_asyncio.fixture(scope="session")
 async def async_engine():
+    sql_stmt: str = """
+        CREATE OR REPLACE FUNCTION uuid_generate_v7()
+               RETURNS UUID
+               LANGUAGE SQL
+               VOLATILE
+               AS $$
+                SELECT encode(
+                    set_bit(
+                        set_bit(
+                            overlay(
+                                uuid_send(gen_random_uuid())
+                                placing substring(int8send(floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint) FROM 3)
+                                FROM 1 FOR 6
+                            ),
+                            52, 1
+                        ),
+                        53, 1
+                    ),
+                    'hex'
+                )::uuid
+               $$;
+    """
     async_db_engine: AsyncEngine = create_async_engine(
         url=settings.ASYNC_TEST_DB_URL, poolclass=NullPool
     )
 
     async with async_db_engine.begin() as conn:
+        await conn.execute(text(sql_stmt))
+        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS pgcrypto"))
         await conn.run_sync(Base.metadata.create_all)
 
     yield async_db_engine
@@ -116,7 +140,7 @@ async def create_admin(async_session: AsyncSession):
         email="fakeadmin@example.com",
         avatar_url="fake_avatar_url",
         role="admin",
-        last_login_at=datetime.now(timezone.utc)
+        last_login_at=datetime.now(timezone.utc),
     )
     await user_service_v1.create_user(admin_user, async_session)
 
@@ -150,7 +174,7 @@ async def sign_in(async_client: AsyncClient):
         "login": "fake_username",
         "email": "fakeadmin@example.com",
         "github_id": "fake_github_id",
-        "created_at": datetime.now(timezone.utc)
+        "created_at": datetime.now(timezone.utc),
     }
 
     mock_client = AsyncMock()

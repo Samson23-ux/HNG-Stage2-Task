@@ -255,7 +255,7 @@ async def test_upload_csv(async_client: AsyncClient, set_state, sign_in: Respons
     csv_path: Path = Path(__file__).parent / "assets" / "test_data.csv"
     with open(csv_path, mode="rb") as f:
         res = await async_client.post(
-            "/api/profiles/upload",
+            "/profiles/upload",
             files={"csv_file": ("test_data.csv", f, "text/csv")},
             headers={
                 "Authorization": f"Bearer {access_token}",

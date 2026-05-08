@@ -8,6 +8,7 @@ from app.core.exceptions import (
     AppException,
     ResponseError,
     ParameterError,
+    FileUploadError,
     MissingNameError,
     InvalidTypeError,
     CheckTimeoutError,
@@ -213,6 +214,17 @@ class ExceptionHandlers:
                 initial_detail={
                     "status": "error",
                     "message": "Email not verified",
+                },
+            ),
+        )
+
+        self.app.add_exception_handler(
+            exc_class_or_status_code=FileUploadError,
+            handler=create_exception_handler(
+                status_code=400,
+                initial_detail={
+                    "status": "error",
+                    "message": "Invalid file format",
                 },
             ),
         )

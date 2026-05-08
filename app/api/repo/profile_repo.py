@@ -1,10 +1,13 @@
 from uuid import UUID
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.dialects.postgresql import insert as upsert
-from sqlalchemy import select, Sequence, func, desc, insert
+from sqlalchemy.pool import NullPool
+from sqlalchemy import select, Sequence, func, desc, insert, text
+from sqlalchemy.ext.asyncio import AsyncSession, AsyncEngine, create_async_engine
 
 
+from app.core.config import settings
 from app.api.models.profiles import Profile
+from app.core.exceptions import ServerError
+from app.database.session import async_engine
 
 
 class ProfileRepoV1:
@@ -88,22 +91,71 @@ class ProfileRepoV1:
         profiles: Sequence[Profile] = res.scalars().all()
         return profiles
 
-    async def upload_profiles(
-        self, csv_data: list[dict], session: AsyncSession
-    ) -> int | None:
-        profile_cte = (
-            upsert(Profile)
-            .on_conflict_do_nothing(index_elements=["name"])
-            .returning(Profile.id)
-            .cte("profile_cte")
-        )
+    async def upload_profiles(self, csv_data: list[tuple], env: str | None) -> int:
+        columns: list[str] = [
+            "name",
+            "gender",
+            "gender_probability",
+            "age",
+            "age_group",
+            "country_id",
+            "country_name",
+            "country_probability",
+        ]
 
-        stmt = select(func.count()).select_from(profile_cte)
+        if env == "testing":
+            test_async_engine: AsyncEngine = create_async_engine(
+                url=settings.ASYNC_TEST_DB_URL,
+                poolclass=NullPool,
+            )
+            async_conn = await test_async_engine.connect()
+        else:
+            async_conn = await async_engine.connect()
 
-        res = await session.execute(stmt, csv_data)
-        uploaded_profiles: int | None = res.scalar()
+        try:
+            raw_conn = await async_conn.get_raw_connection()
+            asyncpg_conn = raw_conn.driver_connection
 
-        return uploaded_profiles
+            await async_conn.execute(text("""
+                CREATE TEMP TABLE staging_profiles(
+                    id UUID DEFAULT uuid_generate_v7(),
+                    name TEXT,
+                    gender TEXT,
+                    gender_probability FLOAT,
+                    age INT,
+                    age_group TEXT,
+                    country_id TEXT,
+                    country_name TEXT,
+                    country_probability FLOAT,
+                    created_at TIMESTAMPTZ DEFAULT NOW()
+                )
+                ON COMMIT DROP;
+            """))
+
+            await asyncpg_conn.copy_records_to_table(
+                "staging_profiles", records=csv_data, columns=columns
+            )
+
+            res = await async_conn.execute(text("""
+                WITH profile_cte AS (
+                    INSERT INTO profiles
+                    SELECT * FROM staging_profiles
+                    ON CONFLICT (name) DO NOTHING
+                    RETURNING id
+                )
+                SELECT COUNT(*) AS inserted_profiles
+                FROM profile_cte;
+            """))
+
+            await async_conn.commit()
+
+            total_uploaded_profiles: int = res.scalars().all()[0]
+            return total_uploaded_profiles
+        except Exception as e:
+            await async_conn.rollback()
+            raise ServerError() from e
+        finally:
+            await async_conn.close()
 
     async def get_cached_profiles(self, cache_key: str):
         pass
