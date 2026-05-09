@@ -1,6 +1,7 @@
 from uuid import UUID
 from pathlib import Path
 from typing import Annotated
+from redis.asyncio import Redis
 from datetime import datetime, timezone
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,7 +11,7 @@ from fastapi import APIRouter, Depends, Query, Request, Header, UploadFile, File
 from app.api.models.users import User
 from app.api.services.profile_service import profile_service_v1
 from app.core.exceptions import VersionError, InvalidFormatError
-from app.dependencies import get_session, get_client, required_roles
+from app.dependencies import get_session, get_client, required_roles, get_redis_db
 from app.api.schemas.profiles import (
     ProfileV1,
     ProfileStatV1,
@@ -38,6 +39,7 @@ async def get_all_profiles(
     x_api_version: Annotated[str, Header()],
     _: Annotated[User, Depends(required_roles(["analyst", "admin"]))],
     session: Annotated[AsyncSession, Depends(get_session)],
+    redis_db: Annotated[Redis, Depends(get_redis_db)],
     gender: Annotated[
         str, Query(description="Filter profiles by gender (male, female)")
     ] = None,
@@ -76,6 +78,8 @@ async def get_all_profiles(
         raise VersionError()
 
     data: dict = await profile_service_v1.get_profiles(
+        request,
+        redis_db,
         session,
         gender,
         age_group,
@@ -107,6 +111,7 @@ async def search_for_profiles(
     request: Request,
     x_api_version: Annotated[str, Header()],
     _: Annotated[User, Depends(required_roles(["analyst", "admin"]))],
+    redis_db: Annotated[Redis, Depends(get_redis_db)],
     session: Annotated[AsyncSession, Depends(get_session)],
     q: Annotated[str, Query(description="Query field to search for profiles")],
     page: Annotated[str, Query(description="Select what page to view")] = "1",
@@ -122,6 +127,7 @@ async def search_for_profiles(
         page,
         limit,
         session,
+        redis_db
     )
 
     links: dict = data.get("links")

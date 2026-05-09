@@ -1,6 +1,7 @@
 import httpx
 from uuid import UUID
 from typing import Annotated
+from redis.asyncio import Redis
 from fastapi import Request, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -13,7 +14,6 @@ from app.database.session import async_session
 from app.api.services.user_service import user_service_v1
 from app.core.exceptions import AuthenticationError, AuthorizationError
 
-
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
@@ -25,9 +25,21 @@ async def get_session():
         await session.close()
 
 
-async def get_client(request: Request, api_client: Annotated[
+async def get_redis_db():
+    try:
+        redis_client: Redis = Redis(
+            host=settings.REDIS_HOST, port=settings.REDIS_PORT, decode_responses=True
+        )
+        yield redis_client
+    finally:
+        await redis_client.close()
+
+
+async def get_client(
+    request: Request,
+    api_client: Annotated[
         str, Query(description="Client attribute must be set to web for web clients")
-    ] = None
+    ] = None,
 ):
     if api_client:
         agify_client = request.app.state.agify
@@ -35,7 +47,9 @@ async def get_client(request: Request, api_client: Annotated[
         nationalize_client = request.app.state.nationalize
     else:
         agify_client = httpx.AsyncClient(base_url=settings.AGIFY_API_URL, timeout=10.0)
-        genderize_client = httpx.AsyncClient(base_url=settings.GENDERIZE_API_URL, timeout=10.0)
+        genderize_client = httpx.AsyncClient(
+            base_url=settings.GENDERIZE_API_URL, timeout=10.0
+        )
         nationalize_client = httpx.AsyncClient(
             base_url=settings.NATIONALIZE_API_URL, timeout=10.0
         )
@@ -55,7 +69,6 @@ async def get_current_user(
             token: str = creds.credentials
     else:
         token: str = request.cookies.get("access_token")
-        print(f"TOKEN ==== {token}")
 
     if not token:
         raise AuthenticationError()
