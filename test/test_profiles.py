@@ -1,6 +1,7 @@
 import pytest
 from uuid import UUID
 from uuid6 import uuid7
+from pathlib import Path
 from httpx import AsyncClient, Response
 
 
@@ -245,6 +246,28 @@ async def test_search_profile(
 
     assert res.status_code == 200
     len(json_res["data"]) >= 1
+
+
+@pytest.mark.asyncio
+async def test_upload_csv(async_client: AsyncClient, set_state, sign_in: Response):
+    access_token: str = sign_in.json()["access_token"]
+
+    csv_path: Path = Path(__file__).parent / "assets" / "test_data.csv"
+    with open(csv_path, mode="rb") as f:
+        res = await async_client.post(
+            "/profiles/upload",
+            files={"csv_file": ("test_data.csv", f, "text/csv")},
+            headers={
+                "Authorization": f"Bearer {access_token}",
+                "env": "testing",
+                "X-API-Version": "1",
+            },
+        )
+
+    json_res = res.json()
+
+    assert res.status_code == 201
+    assert "total_rows" in json_res
 
 
 @pytest.mark.asyncio

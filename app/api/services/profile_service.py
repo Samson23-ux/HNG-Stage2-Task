@@ -2,11 +2,12 @@ import json
 import aiocsv
 import aiofiles
 import pycountry
+import pandas as pd
 from uuid import UUID
-from uuid6 import uuid7
 from pathlib import Path
+from typing import Optional
 from fastapi import Request
-from redis.asyncio import Redis
+from redis.asyncio import Redis, Request
 from datetime import datetime, timezone
 from sqlalchemy import Sequence, and_, or_
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,8 +20,8 @@ from app.api.models.profiles import Profile
 from app.api.repo.profile_repo import profile_repo_v1
 from app.utils import is_integer, is_number, is_float
 from app.api.schemas.profiles import (
-    ProfileCreateV1,
     ProfileStatV1,
+    ProfileCreateV1,
     ProfileV1 as ProfileSchema,
 )
 from app.core.exceptions import (
@@ -28,6 +29,7 @@ from app.core.exceptions import (
     ServerError,
     ResponseError,
     ParameterError,
+    FileUploadError,
     MissingNameError,
     InvalidTypeError,
     CheckTimeoutError,
@@ -620,6 +622,105 @@ class ProfileServiceV1:
 
             raise ServerError() from e
 
+    async def validate_csv(
+        self, profile_csv: UploadFile, expected_columns: list[str]
+    ) -> dict:
+        try:
+            csv_raw = pd.read_csv(
+                profile_csv.file,
+                dtype=str,
+                encoding="utf-8",
+                encoding_errors="replace",
+                on_bad_lines="skip",
+            )
+
+            total_rows: int = len(csv_raw)
+
+            # remove wrong column count or missing values
+            drop_after_na = csv_raw.dropna(subset=expected_columns)
+            total_missing: int = total_rows - len(drop_after_na)
+
+            # check for invalid age values and drop the rows
+            drop_after_na["age"] = pd.to_numeric(drop_after_na["age"], errors="coerce")
+            total_invalid_age: int = int(drop_after_na["age"].isna().sum())
+
+            # drop NaN values and cast back to int
+            drop_after_na = drop_after_na.dropna(subset=["age"])
+            drop_after_na["age"] = drop_after_na["age"].astype("Int64")
+
+            # convert columns to float
+            drop_after_na["gender_probability"] = drop_after_na[
+                "gender_probability"
+            ].astype("float64")
+            drop_after_na["country_probability"] = drop_after_na[
+                "country_probability"
+            ].astype("float64")
+
+            clean_csv = drop_after_na.copy()
+
+            for col in clean_csv.select_dtypes(include="object").columns:
+                # remove rows with invalid encoding
+                clean_csv = clean_csv[~clean_csv[col].str.contains("\ufffd", na=False)]
+
+            dropped_encoding = len(drop_after_na) - len(clean_csv)
+
+            total_dropped: int = total_missing + dropped_encoding
+
+            data: dict = {
+                "data": clean_csv[expected_columns],
+                "total_rows": total_rows,
+                "total_missing": total_missing,
+                "total_dropped": total_dropped,
+                "total_invalid_age": total_invalid_age,
+            }
+            return data
+        except (pd.errors.ParserError, UnicodeDecodeError) as e:
+            raise FileUploadError() from e
+
+    async def upload_profiles(
+        self, profile_csv: UploadFile, env: Optional[str] = None
+    ) -> tuple:
+        csv_columns: list[str] = [
+            "name",
+            "gender",
+            "gender_probability",
+            "age",
+            "age_group",
+            "country_id",
+            "country_name",
+            "country_probability",
+        ]
+
+        csv_data: dict = await self.validate_csv(profile_csv, csv_columns)
+        csv_data_records = list(csv_data["data"].itertuples(name=None, index=False))
+
+        try:
+            uploaded_profiles: int = await profile_repo_v1.upload_profiles(
+                csv_data_records, env
+            )
+
+            total_duplicate: int = (
+                csv_data["total_rows"] - csv_data["total_dropped"] - uploaded_profiles
+            )
+            skipped: int = csv_data["total_dropped"] + total_duplicate
+
+            data: dict = {
+                "total_rows": csv_data["total_rows"],
+                "inserted": uploaded_profiles,
+                "skipped": skipped,
+            }
+
+            reason: dict = {
+                "duplicate_name": total_duplicate,
+                "invalid_age": csv_data["total_invalid_age"],
+                "missing_fields": csv_data["total_missing"],
+            }
+
+            csv_data["uploaded_profiles"] = uploaded_profiles
+            return data, reason
+        except Exception as e:
+            raise ServerError() from e
+
     async def export_csv(
         self,
         session: AsyncSession,
@@ -769,7 +870,6 @@ class ProfileServiceV1:
         country_name: str = pycountry.countries.get(alpha_2=country.get("country_id"))
 
         profile_db: Profile = Profile(
-            id=uuid7(),
             name=name,
             gender=genderize_res.get("gender"),
             gender_probability=genderize_res.get("probability"),

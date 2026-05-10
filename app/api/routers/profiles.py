@@ -5,7 +5,7 @@ from redis.asyncio import Redis
 from datetime import datetime, timezone
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
-from fastapi import APIRouter, Depends, Query, Request, Header
+from fastapi import APIRouter, Depends, Query, Request, Header, UploadFile, File
 
 
 from app.api.models.users import User
@@ -16,8 +16,10 @@ from app.api.schemas.profiles import (
     ProfileV1,
     ProfileStatV1,
     StatResponseV1,
+    UploadReasonV1,
     ProfileExistV1,
     ProfileCreateV1,
+    UploadResponseV1,
     ProfileResponseV1,
     PaginatedResponseV1,
 )
@@ -279,6 +281,29 @@ async def create_profile(
         if exists
         else ProfileResponseV1(data=user_profile)
     )
+
+
+@profile_router_v1.post(
+    "/profiles/upload",
+    status_code=201,
+    response_model=UploadResponseV1,
+    description="Upload csv file containing profile data"
+)
+async def upload_csv(
+    request: Request,
+    csv_file: Annotated[UploadFile, File(..., description="Upload csv file")],
+    x_api_version: Annotated[str, Header()],
+    _: Annotated[User, Depends(required_roles(["analyst", "admin"]))],
+):
+    if not x_api_version:
+        raise VersionError()
+
+    env: str | None = request.headers.get("env")
+
+    data, reason = await profile_service_v1.upload_profiles(csv_file, env)
+
+    upload_reason: UploadReasonV1 = UploadReasonV1(**reason)
+    return UploadResponseV1(**data, reasons=upload_reason)
 
 
 @profile_router_v1.delete(

@@ -107,6 +107,12 @@ class UnverifiedEmailError(AppException):
     pass
 
 
+class FileUploadError(AppException):
+    """user uploaded an invalid csv format"""
+
+    pass
+
+
 class InvalidFormatError(AppException):
     """Received an unsupported format"""
     def __init__(self, format_name: str):

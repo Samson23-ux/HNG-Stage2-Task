@@ -4,13 +4,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, Sequence, func, desc, insert
 
 
+from app.core.config import settings
 from app.api.models.profiles import Profile
+from app.core.exceptions import ServerError
+from app.database.session import async_engine
 
 
 class ProfileRepoV1:
     async def add_profiles_to_db(self, profiles: list[dict], session: AsyncSession):
         await session.execute(insert(Profile), profiles)
-    
+
     async def _get_profiles(self, limit: int, session: AsyncSession):
         res = await session.execute(select(Profile).limit(limit))
         profiles: Sequence[Profile] = res.scalars().all()
@@ -99,8 +102,7 @@ class ProfileRepoV1:
 
         # By gender
         gender_result = await session.execute(
-            select(Profile.gender, func.count(Profile.id))
-            .group_by(Profile.gender)
+            select(Profile.gender, func.count(Profile.id)).group_by(Profile.gender)
         )
         by_gender: dict = {row.gender: row.count for row in gender_result if row.gender}
 
@@ -113,11 +115,11 @@ class ProfileRepoV1:
         stats: dict = {
             "total": total,
             "gender_result": by_gender,
-            "unique_countries": unique_countries
+            "unique_countries": unique_countries,
         }
 
         return stats
-    
+
     async def get_profile(
         self, profile_id: UUID, session: AsyncSession
     ) -> Profile | None:
@@ -125,7 +127,7 @@ class ProfileRepoV1:
         res = await session.execute(stmt)
         profile: Profile | None = res.scalar()
         return profile
-    
+
     async def get_profile_by_name(
         self, name: str, session: AsyncSession
     ) -> Profile | None:
@@ -148,5 +150,6 @@ class ProfileRepoV1:
     async def delete_profile(self, profile: Profile, session: AsyncSession):
         await session.delete(profile)
         await session.flush()
+
 
 profile_repo_v1: ProfileRepoV1 = ProfileRepoV1()
