@@ -719,6 +719,7 @@ class ProfileServiceV1:
             csv_data["uploaded_profiles"] = uploaded_profiles
             return data, reason
         except Exception as e:
+            print(e)
             raise ServerError() from e
 
     async def export_csv(
