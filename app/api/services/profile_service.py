@@ -619,6 +619,8 @@ class ProfileServiceV1:
         except Exception as e:
             if isinstance(e, ProfilesNotFoundError):
                 raise ProfilesNotFoundError()
+            elif isinstance(e, QueryError):
+                raise QueryError()
 
             raise ServerError() from e
 
@@ -719,11 +721,12 @@ class ProfileServiceV1:
             csv_data["uploaded_profiles"] = uploaded_profiles
             return data, reason
         except Exception as e:
-            print(e)
             raise ServerError() from e
 
     async def export_csv(
         self,
+        request: Request,
+        redis_db: Redis,
         session: AsyncSession,
         gender: str | None,
         age_group: str | None,
@@ -738,6 +741,8 @@ class ProfileServiceV1:
         limit: str,
     ) -> Path:
         data: dict = await self.get_profiles(
+            request,
+            redis_db,
             session,
             gender,
             age_group,

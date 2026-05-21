@@ -30,7 +30,7 @@ async def get_redis_db():
         redis_client: Redis = Redis.from_url(settings.REDIS_URL)
         yield redis_client
     finally:
-        await redis_client.close()
+        await redis_client.aclose()
 
 
 async def get_client(

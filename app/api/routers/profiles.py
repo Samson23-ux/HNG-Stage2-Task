@@ -150,6 +150,7 @@ async def export_csv(
         str, Query(description="Export format. Only csv format is supported")
     ],
     _: Annotated[User, Depends(required_roles(["analyst", "admin"]))],
+    redis_db: Annotated[Redis, Depends(get_redis_db)],
     session: Annotated[AsyncSession, Depends(get_session)],
     gender: Annotated[
         str, Query(description="Filter profiles by gender (male, female)")
@@ -192,6 +193,8 @@ async def export_csv(
         raise VersionError()
 
     export_path: Path = await profile_service_v1.export_csv(
+        request,
+        redis_db,
         session,
         gender,
         age_group,
