@@ -27,9 +27,7 @@ async def get_session():
 
 async def get_redis_db():
     try:
-        redis_client: Redis = Redis(
-            host=settings.REDIS_HOST, port=settings.REDIS_PORT, decode_responses=True
-        )
+        redis_client: Redis = Redis.from_url(settings.REDIS_URL)
         yield redis_client
     finally:
         await redis_client.close()

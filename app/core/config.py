@@ -57,7 +57,6 @@ class Settings(BaseSettings):
     FRONTEND_URL: str
 
     # redis
-    REDIS_HOST: str
-    REDIS_PORT: int
+    REDIS_URL: str
 
 settings: Settings = Settings()

@@ -6,8 +6,8 @@ import pandas as pd
 from uuid import UUID
 from pathlib import Path
 from typing import Optional
-from fastapi import Request
-from redis.asyncio import Redis, Request
+from redis.asyncio import Redis
+from fastapi import Request, UploadFile
 from datetime import datetime, timezone
 from sqlalchemy import Sequence, and_, or_
 from sqlalchemy.ext.asyncio import AsyncSession

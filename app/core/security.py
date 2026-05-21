@@ -54,7 +54,7 @@ async def create_access_token(
 
 
 async def create_refresh_token(
-    token_data: TokenDataV1, expire_time: Optional[datetime] = None
+    token_data: TokenDataV1, expire_time: Optional[int] = None
 ) -> tuple:
     if not expire_time:
         expire_time: datetime = datetime.now(timezone.utc) + timedelta(
